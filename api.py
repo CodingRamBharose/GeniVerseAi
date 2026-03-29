@@ -3,9 +3,11 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from pypdf import PdfReader
+from io import BytesIO
 
 from core import MultiTaskGenerativeAISystem, validate_environment
 
@@ -42,55 +44,66 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-class TextRequest(BaseModel):
+class BaseGenRequest(BaseModel):
+    model_name: str | None = None
+    temperature: float | None = None
+
+class TextRequest(BaseGenRequest):
     text: str
 
-class QARequest(BaseModel):
+class QARequest(BaseGenRequest):
     context: str
     question: str
 
-class TopicRequest(BaseModel):
+class TopicRequest(BaseGenRequest):
     topic: str
+
+def apply_config(req: BaseGenRequest):
+    if ai_system and req.model_name and req.temperature is not None:
+        ai_system.update_config(req.model_name, req.temperature)
 
 @app.post("/api/summarize")
 def summarize(request: TextRequest):
-    if not ai_system:
-        raise HTTPException(status_code=500, detail="AI System not initialized")
-    try:
-        result = ai_system.summarize_text(request.text)
-        return {"result": result}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if not ai_system: raise HTTPException(status_code=500, detail="AI System not initialized")
+    apply_config(request)
+    try: return {"result": ai_system.summarize_text(request.text)}
+    except Exception as e: raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/qa")
 def answer_question(request: QARequest):
-    if not ai_system:
-        raise HTTPException(status_code=500, detail="AI System not initialized")
-    try:
-        result = ai_system.answer_question(request.context, request.question)
-        return {"result": result}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if not ai_system: raise HTTPException(status_code=500, detail="AI System not initialized")
+    apply_config(request)
+    try: return {"result": ai_system.answer_question(request.context, request.question)}
+    except Exception as e: raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/quiz")
 def generate_quiz(request: TextRequest):
-    if not ai_system:
-        raise HTTPException(status_code=500, detail="AI System not initialized")
-    try:
-        result = ai_system.generate_quiz(request.text)
-        return {"result": result}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if not ai_system: raise HTTPException(status_code=500, detail="AI System not initialized")
+    apply_config(request)
+    try: return {"result": ai_system.generate_quiz(request.text)}
+    except Exception as e: raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/study-plan")
 def create_study_plan(request: TopicRequest):
-    if not ai_system:
-        raise HTTPException(status_code=500, detail="AI System not initialized")
+    if not ai_system: raise HTTPException(status_code=500, detail="AI System not initialized")
+    apply_config(request)
+    try: return {"result": ai_system.create_study_plan(request.topic)}
+    except Exception as e: raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/upload")
+async def upload_file(file: UploadFile = File(...)):
     try:
-        result = ai_system.create_study_plan(request.topic)
-        return {"result": result}
+        content = await file.read()
+        file_name = file.filename.lower() if file.filename else ""
+        text = ""
+        if file_name.endswith(".pdf"):
+            reader = PdfReader(BytesIO(content))
+            text = "\n".join(page.extract_text() or "" for page in reader.pages).strip()
+        else:
+            text = content.decode("utf-8", errors="ignore").strip()
+        return {"filename": file_name, "text": text}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=400, detail=f"Error parsing file: {str(e)}")
 
 @app.post("/api/clear-memory")
 def clear_memory():

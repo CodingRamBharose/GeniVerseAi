@@ -71,6 +71,13 @@ class MultiTaskGenerativeAISystem:
         self.memory = SimpleConversationMemory()
         self.prompts = self._build_prompts()
 
+    def update_config(self, model_name: str, temperature: float) -> None:
+        """Update model configuration dynamically."""
+        self.model = ChatGoogleGenerativeAI(
+            model=model_name,
+            temperature=temperature,
+        )
+
     def _build_prompts(self) -> dict[str, PromptTemplate]:
         """Create reusable prompts for each task."""
         return {
@@ -167,7 +174,7 @@ class MultiTaskGenerativeAISystem:
 
     def _compress_long_text(self, text: str) -> str:
         """Condense long text into smaller notes before downstream processing."""
-        if len(text) <= 4500:
+        if len(text) <= 100000:
             return text
 
         chunk_chain = self._build_chain(self.prompts["chunk_summary"])

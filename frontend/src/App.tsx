@@ -11,6 +11,9 @@ function App() {
   const [question, setQuestion] = useState("");
   const [topic, setTopic] = useState("");
   
+  const [model, setModel] = useState("gemini-2.5-flash");
+  const [temperature, setTemperature] = useState<number>(0.3);
+
   const [loading, setLoading] = useState(false);
   const [hasGenerated, setHasGenerated] = useState(false);
   const [result, setResult] = useState<{title: string, content: string} | null>(null);
@@ -43,22 +46,32 @@ function App() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.name.endsWith('.txt') || file.name.endsWith('.md')) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setSourceText(event.target.result as string);
-          showNotification('success', `Loaded text from ${file.name}`);
-          setTimeout(() => handleTextareaInput(), 100);
-        }
-      };
-      reader.readAsText(file);
+    if (file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.pdf')) {
+      const formData = new FormData();
+      formData.append("file", file);
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE_URL}/upload`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) throw new Error("File upload failed");
+        const data = await res.json();
+        setSourceText(data.text);
+        showNotification('success', `Loaded text from ${file.name}`);
+        setTimeout(() => handleTextareaInput(), 100);
+      } catch (err: any) {
+        showNotification('error', err.message);
+      } finally {
+        setLoading(false);
+        e.target.value = ''; // reset file input
+      }
     } else {
-      showNotification('error', 'Please upload a .txt or .md file.');
+      showNotification('error', 'Please upload a .txt, .md, or .pdf file.');
     }
   };
 
@@ -74,23 +87,23 @@ function App() {
       if (task === "Summarization") {
         if (!sourceText.trim()) throw new Error("Please provide source text.");
         endpoint = '/summarize';
-        payload = { text: sourceText };
+        payload = { text: sourceText, model_name: model, temperature };
         title = "Summary";
       } else if (task === "Q&A") {
         if (!sourceText.trim()) throw new Error("Please provide source text context.");
         if (!question.trim()) throw new Error("Please enter a question.");
         endpoint = '/qa';
-        payload = { context: sourceText, question: question.trim() };
+        payload = { context: sourceText, question: question.trim(), model_name: model, temperature };
         title = "Answer";
       } else if (task === "Quiz") {
         if (!sourceText.trim()) throw new Error("Please provide source text.");
         endpoint = '/quiz';
-        payload = { text: sourceText };
+        payload = { text: sourceText, model_name: model, temperature };
         title = "Quiz";
       } else if (task === "Study Plan") {
         if (!topic.trim()) throw new Error("Please enter a topic.");
         endpoint = '/study-plan';
-        payload = { topic: topic.trim() };
+        payload = { topic: topic.trim(), model_name: model, temperature };
         title = "Study Plan";
       }
 
@@ -149,8 +162,25 @@ function App() {
           <span>GeniVerse AI</span>
         </div>
         <div className="nav-actions">
+          <select 
+            value={model} 
+            onChange={e => setModel(e.target.value)}
+            className="model-select"
+          >
+            <option value="gemini-2.5-flash">Gemini 1.5 Flash</option>
+            <option value="gemini-2.5-pro">Gemini 1.5 Pro</option>
+          </select>
+          <div className="temp-control">
+            <span title="Temperature (0-1.0)">Temp: {temperature.toFixed(1)}</span>
+            <input 
+              type="range" 
+              min="0" max="1" step="0.1" 
+              value={temperature} 
+              onChange={e => setTemperature(parseFloat(e.target.value))} 
+            />
+          </div>
           <button className="btn-icon" onClick={clearMemory} title="Clear Context Flow">
-             Clear Context
+             Clear Flow
           </button>
         </div>
       </nav>

@@ -84,6 +84,38 @@ body {
   gap: 1rem;
 }
 
+.model-select {
+  background: var(--surface-color);
+  color: var(--text-primary);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+.model-select:hover {
+  border-color: var(--text-secondary);
+}
+
+.temp-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  background: transparent;
+}
+
+.temp-control input[type=range] {
+  width: 65px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
 .btn-icon {
   background: transparent;
   border: 1px solid var(--surface-border);
